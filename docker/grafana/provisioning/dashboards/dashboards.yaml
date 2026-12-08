@@ -1,0 +1,14 @@
+# Grafana dashboard provider, loaded at Grafana start-up.
+# Dashboards are JSON files in docker/grafana/dashboards, mounted read-only
+# at /etc/grafana/dashboards. Edit the JSON in the repository, not in the UI.
+apiVersion: 1
+
+providers:
+  - name: twiva-tickets
+    folder: Twiva Tickets
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/dashboards
