@@ -17,7 +17,7 @@ OpenTelemetry Collector (OTLP/HTTP :4318)
         ├── metrics ─▶  :8889  ◀── scrape ──  Prometheus :9090
         └── logs ────▶  Loki :3100               (internal only)
 
-Grafana :3001 queries Tempo, Prometheus and Loki.
+Grafana :3001 queries Tempo, Prometheus and Loki, and shows the "Twiva Tickets API Overview" dashboard.
 ```
 
 The application sends all three signals over OTLP/HTTP (`OTEL_METRICS_EXPORTER=otlp`, `OTEL_LOGS_EXPORTER=otlp`). The Collector has one pipeline per signal.
@@ -49,7 +49,7 @@ The application sends all three signals over OTLP/HTTP (`OTEL_METRICS_EXPORTER=o
 | `tempo` | `grafana/tempo:3.1.1` | `3200` | Stores traces on the `tempo_data` volume. Configured in [`docker/tempo-config.yaml`](../docker/tempo-config.yaml). |
 | `prometheus` | `prom/prometheus:v3.16.0` | `9090` | Scrapes the Collector every 15 s and stores metrics on the `prometheus_data` volume. Configured in [`docker/prometheus.yml`](../docker/prometheus.yml). |
 | `loki` | `grafana/loki:3.7.11` | none (internal `3100`) | Stores logs on the `loki_data` volume, as a single process with filesystem storage. Configured in [`docker/loki-config.yaml`](../docker/loki-config.yaml). |
-| `grafana` | `grafana/grafana:13.3.2` | `3001` (container `3000`) | Searches and displays traces, metrics and logs. Tempo (default), Prometheus and Loki are provisioned as data sources in [`docker/grafana/provisioning/datasources/`](../docker/grafana/provisioning/datasources/). Data on the `grafana_data` volume. |
+| `grafana` | `grafana/grafana:13.3.2` | `3001` (container `3000`) | Searches and displays traces, metrics and logs. Tempo (default), Prometheus and Loki are provisioned as data sources in [`docker/grafana/provisioning/datasources/`](../docker/grafana/provisioning/datasources/), and the API dashboard is provisioned from [`docker/grafana/dashboards/`](../docker/grafana/dashboards/) (see [Grafana dashboard](#grafana-dashboard)). Data on the `grafana_data` volume. |
 
 In Grafana, **Explore → Tempo** with the TraceQL query `{resource.service.name="twiva-tickets-api"}` lists the API's traces:
 
@@ -101,6 +101,37 @@ Nest Logger ─▶ OtelConsoleLogger ─┬─▶ console (unchanged)
 ![Application logs queried in Grafana Explore using Loki: request lines at INFO and WARN, and Nest start-up messages](./Loki.png)
 
 TypeORM's SQL query logging is printed straight to the console, not through Nest's logger, so it is not sent to Loki (its lines include parameter values).
+
+### Grafana dashboard
+
+**Twiva Tickets API Overview** is in the **Twiva Tickets** folder under **Dashboards** (`http://localhost:3001/d/twiva-tickets-api-overview`). It uses the Prometheus data source, shows the last hour and refreshes every 30 s.
+
+| File | Purpose |
+|---|---|
+| [`docker/grafana/dashboards/twiva-tickets-api-overview.json`](../docker/grafana/dashboards/twiva-tickets-api-overview.json) | The dashboard definition, mounted read-only at `/etc/grafana/dashboards`. |
+| [`docker/grafana/provisioning/dashboards/dashboards.yaml`](../docker/grafana/provisioning/dashboards/dashboards.yaml) | Tells Grafana to load every JSON file in that folder (rechecked every 30 s). Edits made in the Grafana UI can't be saved; change the JSON in the repository instead. |
+
+Every query filters on `job="twiva-tickets-api"` and uses a 5-minute rate window. `http_client_request_duration_seconds` is not used, because it times the app's own exports to the Collector rather than API requests.
+
+| Panel | Unit | Query (shortened) | What it shows |
+|---|---|---|---|
+| Request rate | req/s | `sum by (http_request_method, http_route) (rate(http_server_request_duration_seconds_count[5m]))` | Traffic per endpoint. |
+| 4xx error rate | % | 4xx requests ÷ all requests | Share of client errors (bad input, not found). |
+| 5xx error rate | % | 5xx requests (`or vector(0)`) ÷ all requests | Share of server errors; 0 when there is traffic but no 5xx. |
+| HTTP request latency | ms | `histogram_quantile(0.50 / 0.95 / 0.99, sum by (le) (rate(http_server_request_duration_seconds_bucket[5m])))` | Typical (p50) and slow (p95, p99) response times. |
+| PostgreSQL query duration | ms | p95 from `db_client_operation_duration_seconds_bucket`; average from `_sum` ÷ `_count`, by `db_operation_name` | How long the API waits on the database. |
+| PostgreSQL connection pool | connections | `db_client_connection_count` by `db_client_connection_state`, `db_client_connection_max`, `db_client_connection_pending_requests` | Used and idle connections against the limit (10), and requests waiting for one. |
+
+Both error panels divide by `(total > 0)`, so they are empty rather than wrong when there is no traffic.
+
+![The Twiva Tickets API Overview dashboard in Grafana: request rate, 4xx and 5xx error rates, HTTP latency and PostgreSQL query duration](./Dashboard.png)
+
+Limitations:
+
+- The app exports metrics every 60 s, so new traffic takes up to a minute to appear.
+- The pool gauges are snapshots taken at each export, and the pool closes idle connections quickly, so they often read 0 between bursts.
+- Percentiles are estimated from histogram buckets (for example 25, 50 and 75 ms for HTTP), so p95 and p99 are approximate.
+- Requests to unknown paths have no `http_route` and appear with an empty route in the request rate panel.
 
 ### Docker Compose service
 
@@ -271,13 +302,14 @@ Grouped by status code and route, with their measurements in a table (the values
 
 - Loki logs: Nest's log messages and one log line per request are exported over OTLP/HTTP (`OTEL_LOGS_EXPORTER=otlp`) to a Collector logs pipeline, which sends them to Loki (`grafana/loki:3.7.11`, `loki_data` volume). Grafana has Loki as a provisioned data source. Requests with 200, 404 and 400 outcomes were verified in Loki at `info` and `warn` levels, each line carrying the trace ID of its request in Tempo, and Prometheus metrics and Tempo traces kept working. See [Application logs](#application-logs).
 
+- Grafana dashboard: **Twiva Tickets API Overview** is provisioned from the repository and shows request rate, 4xx and 5xx error rates, HTTP latency (p50, p95, p99), PostgreSQL query duration and connection pool usage from Prometheus. See [Grafana dashboard](#grafana-dashboard).
+
 ![Collector debug output showing HTTP server spans (GET /events and GET /events/:id) from the NestJS application](./Spans.png)
 
 ### Not done yet
 
-- Grafana dashboards.
 - SLOs and alerting.
 
 ### Next milestone
 
-Grafana dashboards and alerting: build dashboards for the API from the Prometheus metrics, with links to the related traces and logs, and add alerts on them.
+Alerting: add Grafana alerts on the dashboard's error rate and latency, then define SLOs for the API.
