@@ -4,16 +4,17 @@
 
 This project is a local DevOps and observability learning environment built around the Twiva Tickets API (NestJS 12, TypeORM, PostgreSQL 17). The goal is to learn how to collect, process, inspect and eventually visualize application telemetry, one component at a time.
 
-This document records the first step: an OpenTelemetry Collector running in Docker Compose and verified with a manual test span sent from Postman.
+This document records the steps so far: an OpenTelemetry Collector running in Docker Compose, verified with a manual test span sent from Postman, and the NestJS application sending real traces to it.
 
 ## 2. Current architecture
 
 ```
-NestJS application  ─ ─ (not yet) ─ ─▶  OpenTelemetry Collector  ──▶  Debug exporter
-(not instrumented)                       OTLP/HTTP :4318                (container stdout)
+NestJS application  ──── traces ────▶  OpenTelemetry Collector  ──▶  Debug exporter
+(OpenTelemetry SDK,                    OTLP/HTTP :4318                (container stdout)
+ loaded with --import)
 ```
 
-**The NestJS application does not send any telemetry yet.** It has no OpenTelemetry packages and no instrumentation. The Collector currently receives only test data sent by hand (Postman, curl).
+The application sends traces only. Its metrics and logs exporters are disabled (`OTEL_METRICS_EXPORTER=none`, `OTEL_LOGS_EXPORTER=none`) because the Collector has only a traces pipeline.
 
 ## 3. OpenTelemetry Collector
 
@@ -190,22 +191,27 @@ docker compose run --rm --no-deps otel-collector validate --config=/etc/otelcol/
 
 ## 6. Current progress and next milestone
 
-### Working
+### Completed
 
-- The Collector (`otel/opentelemetry-collector:0.166.0`) starts successfully.
-- Its configuration validates (`otelcol validate` exits 0).
-- The OTLP/HTTP receiver on port 4318 accepts telemetry (`HTTP 200`).
-- The batch processor and debug exporter process the test span, and it appears in the Collector log.
-- Postman successfully sends a manual test span.
+- The OpenTelemetry Collector runs successfully using `otel/opentelemetry-collector:0.166.0`.
+- The Collector configuration validates successfully.
+- The NestJS application is instrumented using the OpenTelemetry SDK.
+- Instrumentation loads before the application modules using Node's `--import`, because the project uses native ESM.
+- Real HTTP requests generate traces.
+- Automatic PostgreSQL instrumentation captures database spans from TypeORM/`pg`.
+- HTTP and PostgreSQL spans were verified to share the same trace ID.
+- Traces were verified to arrive at the Collector's debug exporter.
+
+![Collector debug output showing HTTP server spans (GET /events and GET /events/:id) from the NestJS application](./Spans.png)
 
 ### Not done yet
 
-- The NestJS application is **not** instrumented and sends no telemetry.
-- No metrics or logs pipelines exist; only traces.
-- Telemetry is only printed to the console. Nothing stores or visualizes it (no Tempo, Prometheus, Loki or Grafana yet).
+- Tempo trace storage.
+- Prometheus metrics.
+- Loki log aggregation.
+- Grafana dashboards and visualization.
+- SLOs and alerting.
 
 ### Next milestone
 
-1. Instrument the NestJS application with the OpenTelemetry SDK. Because the app is native ESM, load the SDK with `node --import` before the app's modules load.
-2. Generate traces from real HTTP requests to the Events API.
-3. Verify automatic PostgreSQL instrumentation: database spans from TypeORM/`pg` appear under the HTTP request spans.
+Add Tempo so traces are stored and can be queried instead of only appearing in Collector logs.
