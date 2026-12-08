@@ -1,4 +1,4 @@
-import { Entity, PrimaryColumn, Column } from 'typeorm';
+import { Entity, PrimaryColumn, Column, Check } from 'typeorm';
 
 export enum EventStatus {
   DRAFT = 'draft',
@@ -9,6 +9,9 @@ export enum EventStatus {
 }
 
 @Entity({ name: 'events' })
+@Check('"owner_user_id" >= 0')
+@Check('"commerce_product_id" >= 0')
+@Check('"version" >= 0')
 export class Event {
   @PrimaryColumn({ type: 'char', length: 26 })
   id: string;
@@ -39,8 +42,9 @@ export class Event {
     enum: EventStatus,
     enumName: 'event_status_enum',
     default: EventStatus.DRAFT,
+    nullable: true,
   })
-  status: EventStatus;
+  status: EventStatus | null;
 
   @Column({ type: 'varchar', length: 64, unique: true })
   rentgear_referral_id: string;
@@ -51,6 +55,6 @@ export class Event {
   @Column({ type: 'varchar', length: 64, nullable: true })
   distribution_campaign_id: string | null;
 
-  @Column({ type: 'integer', default: 1 })
-  version: number;
+  @Column({ type: 'integer', default: 1, nullable: true })
+  version: number | null;
 }

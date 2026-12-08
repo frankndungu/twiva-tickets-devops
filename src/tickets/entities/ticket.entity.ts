@@ -44,8 +44,9 @@ export class Ticket {
     enum: TicketStatus,
     enumName: 'ticket_status_enum',
     default: TicketStatus.VALID,
+    nullable: true,
   })
-  status: TicketStatus;
+  status: TicketStatus | null;
 
   @Column({ type: 'timestamp', nullable: true })
   admitted_at: Date | null;

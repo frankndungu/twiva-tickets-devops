@@ -28,8 +28,9 @@ export class RentgearReferral {
     enum: RentgearReferralStatus,
     enumName: 'rentgear_referral_status_enum',
     default: RentgearReferralStatus.INITIATED,
+    nullable: true,
   })
-  status: RentgearReferralStatus;
+  status: RentgearReferralStatus | null;
 
   @Column({ type: 'varchar', length: 32, nullable: true })
   insurance_status: string | null;

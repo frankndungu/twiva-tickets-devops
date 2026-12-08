@@ -1,4 +1,4 @@
-import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, Check } from 'typeorm';
 
 export enum LedgerBucket {
   PENDING = 'pending',
@@ -16,6 +16,7 @@ export enum LedgerEntryType {
 }
 
 @Entity({ name: 'ledger_entries' })
+@Check('"owner_user_id" >= 0')
 export class LedgerEntry {
   @PrimaryGeneratedColumn('identity', { type: 'bigint' })
   id: string;
@@ -50,8 +51,8 @@ export class LedgerEntry {
   @Column({ type: 'decimal', precision: 12, scale: 2 })
   amount: string;
 
-  @Column({ type: 'char', length: 3, default: 'KES' })
-  currency: string;
+  @Column({ type: 'char', length: 3, default: 'KES', nullable: true })
+  currency: string | null;
 
   @Column({ type: 'varchar', length: 128, unique: true })
   idempotency_key: string;

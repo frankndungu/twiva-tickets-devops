@@ -30,8 +30,8 @@ export class TicketOrder {
   @Column({ type: 'varchar', length: 32, nullable: true })
   buyer_phone: string | null;
 
-  @Column({ type: 'boolean', default: false })
-  whatsapp_opt_in: boolean;
+  @Column({ type: 'boolean', default: false, nullable: true })
+  whatsapp_opt_in: boolean | null;
 
   @Column({ type: 'bigint', nullable: true })
   twiva_creator_id: string | null;
@@ -51,8 +51,14 @@ export class TicketOrder {
   @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true })
   gross_amount: string | null;
 
-  @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
-  discount_amount: string;
+  @Column({
+    type: 'decimal',
+    precision: 12,
+    scale: 2,
+    default: 0,
+    nullable: true,
+  })
+  discount_amount: string | null;
 
   @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true })
   net_paid_amount: string | null;
@@ -60,11 +66,23 @@ export class TicketOrder {
   @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true })
   organizer_proceeds: string | null;
 
-  @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
-  creator_commission: string;
+  @Column({
+    type: 'decimal',
+    precision: 12,
+    scale: 2,
+    default: 0,
+    nullable: true,
+  })
+  creator_commission: string | null;
 
-  @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
-  platform_fee: string;
+  @Column({
+    type: 'decimal',
+    precision: 12,
+    scale: 2,
+    default: 0,
+    nullable: true,
+  })
+  platform_fee: string | null;
 
   @Column({ type: 'varchar', length: 12, unique: true, nullable: true })
   twiva_pay_reference: string | null;
@@ -80,6 +98,7 @@ export class TicketOrder {
     enum: TicketOrderStatus,
     enumName: 'ticket_order_status_enum',
     default: TicketOrderStatus.PENDING,
+    nullable: true,
   })
-  status: TicketOrderStatus;
+  status: TicketOrderStatus | null;
 }
