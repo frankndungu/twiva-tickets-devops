@@ -18,10 +18,14 @@ exporters:
   # Writes every received span to stdout (`docker compose logs otel-collector`).
   debug:
     verbosity: detailed
+  # Forwards traces to Tempo over OTLP/HTTP on the Compose network.
+  otlp_http/tempo:
+    endpoint: http://tempo:4318
 
 service:
   pipelines:
     traces:
       receivers: [otlp]
       processors: [batch]
-      exporters: [debug]
+      # debug is kept for now to compare what arrives with what Tempo stores.
+      exporters: [debug, otlp_http/tempo]

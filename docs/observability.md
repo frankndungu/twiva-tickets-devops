@@ -9,9 +9,10 @@ This document records the steps so far: an OpenTelemetry Collector running in Do
 ## 2. Current architecture
 
 ```
-NestJS application  ──── traces ────▶  OpenTelemetry Collector  ──▶  Debug exporter
-(OpenTelemetry SDK,                    OTLP/HTTP :4318                (container stdout)
- loaded with --import)
+NestJS application  ──── traces ────▶  OpenTelemetry Collector  ──┬──▶  Tempo (trace storage)
+(OpenTelemetry SDK,                    OTLP/HTTP :4318              │     API on :3200
+ loaded with --import)                                              └──▶  Debug exporter
+                                                                          (container stdout)
 ```
 
 The application sends traces only. Its metrics and logs exporters are disabled (`OTEL_METRICS_EXPORTER=none`, `OTEL_LOGS_EXPORTER=none`) because the Collector has only a traces pipeline.
@@ -31,7 +32,8 @@ The application sends traces only. Its metrics and logs exporters are disabled (
 |---|---|---|---|
 | `otlp` | receiver | `protocols.http.endpoint: 0.0.0.0:4318` | Accepts OTLP data over HTTP (`/v1/traces`). It listens on `0.0.0.0` because recent Collector versions default to `localhost`, which can't be reached through the published port. |
 | `batch` | processor | defaults | Groups spans into batches before export. |
-| `debug` | exporter | `verbosity: detailed` | Prints every span, with its resource attributes, to the container log. |
+| `debug` | exporter | `verbosity: detailed` | Prints every span, with its resource attributes, to the container log. Kept for now to compare with what Tempo stores. |
+| `otlp_http/tempo` | exporter | `endpoint: http://tempo:4318` | Forwards traces to Tempo, the trace storage backend (`grafana/tempo:3.1.1`, data on the `tempo_data` volume, API on `localhost:3200`). |
 
 ### Traces pipeline
 
@@ -41,10 +43,10 @@ service:
     traces:
       receivers: [otlp]
       processors: [batch]
-      exporters: [debug]
+      exporters: [debug, otlp_http/tempo]
 ```
 
-So a span received on `otlp` passes through `batch` and is written by `debug`. Only a traces pipeline exists; metrics and logs are not configured.
+So a span received on `otlp` passes through `batch` and is sent to both `debug` and Tempo. Only a traces pipeline exists; metrics and logs are not configured.
 
 ### Docker Compose service
 
@@ -201,17 +203,17 @@ docker compose run --rm --no-deps otel-collector validate --config=/etc/otelcol/
 - Automatic PostgreSQL instrumentation captures database spans from TypeORM/`pg`.
 - HTTP and PostgreSQL spans were verified to share the same trace ID.
 - Traces were verified to arrive at the Collector's debug exporter.
+- Tempo trace storage: Grafana Tempo (`grafana/tempo:3.1.1`, monolithic mode, local storage on the `tempo_data` volume) receives traces from the Collector over OTLP/HTTP. A trace can be retrieved by ID from `http://localhost:3200/api/v2/traces/<trace-id>`, with its HTTP and PostgreSQL spans, and it survives a Tempo restart.
 
 ![Collector debug output showing HTTP server spans (GET /events and GET /events/:id) from the NestJS application](./Spans.png)
 
 ### Not done yet
 
-- Tempo trace storage.
+- Grafana dashboards and visualization.
 - Prometheus metrics.
 - Loki log aggregation.
-- Grafana dashboards and visualization.
 - SLOs and alerting.
 
 ### Next milestone
 
-Add Tempo so traces are stored and can be queried instead of only appearing in Collector logs.
+Add Grafana with Tempo as a data source, so stored traces can be searched and viewed.
