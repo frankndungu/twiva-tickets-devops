@@ -4,18 +4,23 @@
 
 This project is a local DevOps and observability learning environment built around the Twiva Tickets API (NestJS 12, TypeORM, PostgreSQL 17). The goal is to learn how to collect, process, inspect and eventually visualize application telemetry, one component at a time.
 
-This document records the steps so far: an OpenTelemetry Collector running in Docker Compose, verified with a manual test span sent from Postman, and the NestJS application sending real traces to it.
+This document records the steps so far: an OpenTelemetry Collector running in Docker Compose, verified with a manual test span sent from Postman, and the NestJS application sending real traces, metrics and logs through it to Tempo, Prometheus and Loki, all explored in Grafana.
 
 ## 2. Current architecture
 
 ```
-NestJS application  ──── traces ────▶  OpenTelemetry Collector  ──┬──▶  Tempo (trace storage)  ◀── queries ──  Grafana
-(OpenTelemetry SDK,                    OTLP/HTTP :4318              │     API on :3200                         UI on :3001
- loaded with --import)                                              └──▶  Debug exporter
-                                                                          (container stdout)
+NestJS application (OpenTelemetry SDK, loaded with --import)
+        │  traces, metrics and logs over OTLP/HTTP
+        ▼
+OpenTelemetry Collector (OTLP/HTTP :4318)
+        ├── traces ──▶  Tempo :3200              (+ debug exporter → container stdout)
+        ├── metrics ─▶  :8889  ◀── scrape ──  Prometheus :9090
+        └── logs ────▶  Loki :3100               (internal only)
+
+Grafana :3001 queries Tempo, Prometheus and Loki.
 ```
 
-The application sends traces only. Its metrics and logs exporters are disabled (`OTEL_METRICS_EXPORTER=none`, `OTEL_LOGS_EXPORTER=none`) because the Collector has only a traces pipeline.
+The application sends all three signals over OTLP/HTTP (`OTEL_METRICS_EXPORTER=otlp`, `OTEL_LOGS_EXPORTER=otlp`). The Collector has one pipeline per signal.
 
 ## 3. OpenTelemetry Collector
 
@@ -30,17 +35,21 @@ The application sends traces only. Its metrics and logs exporters are disabled (
 
 | Component | Type | Configuration | Role |
 |---|---|---|---|
-| `otlp` | receiver | `protocols.http.endpoint: 0.0.0.0:4318` | Accepts OTLP data over HTTP (`/v1/traces`). It listens on `0.0.0.0` because recent Collector versions default to `localhost`, which can't be reached through the published port. |
-| `batch` | processor | defaults | Groups spans into batches before export. |
+| `otlp` | receiver | `protocols.http.endpoint: 0.0.0.0:4318` | Accepts OTLP data over HTTP (`/v1/traces`, `/v1/metrics`, `/v1/logs`). It listens on `0.0.0.0` because recent Collector versions default to `localhost`, which can't be reached through the published port. |
+| `batch` | processor | defaults | Groups spans, metrics and log records into batches before export. |
 | `debug` | exporter | `verbosity: detailed` | Prints every span, with its resource attributes, to the container log. Kept for now to compare with what Tempo stores. |
 | `otlp_http/tempo` | exporter | `endpoint: http://tempo:4318` | Forwards traces to Tempo, the trace storage backend (`grafana/tempo:3.1.1`, data on the `tempo_data` volume, API on `localhost:3200`). |
+| `prometheus` | exporter | `endpoint: 0.0.0.0:8889` | Serves the received metrics for Prometheus to scrape at `otel-collector:8889` (not published on the host). |
+| `otlp_http/loki` | exporter | `endpoint: http://loki:3100/otlp` | Sends logs to Loki's native OTLP endpoint. |
 
-### Trace backends
+### Backends
 
 | Service | Image | Port | Role |
 |---|---|---|---|
 | `tempo` | `grafana/tempo:3.1.1` | `3200` | Stores traces on the `tempo_data` volume. Configured in [`docker/tempo-config.yaml`](../docker/tempo-config.yaml). |
-| `grafana` | `grafana/grafana:13.3.2` | `3001` (container `3000`) | Searches and displays traces. Tempo is provisioned as its default data source (`http://tempo:3200`) in [`docker/grafana/provisioning/datasources/tempo.yaml`](../docker/grafana/provisioning/datasources/tempo.yaml). Data on the `grafana_data` volume. |
+| `prometheus` | `prom/prometheus:v3.16.0` | `9090` | Scrapes the Collector every 15 s and stores metrics on the `prometheus_data` volume. Configured in [`docker/prometheus.yml`](../docker/prometheus.yml). |
+| `loki` | `grafana/loki:3.7.11` | none (internal `3100`) | Stores logs on the `loki_data` volume, as a single process with filesystem storage. Configured in [`docker/loki-config.yaml`](../docker/loki-config.yaml). |
+| `grafana` | `grafana/grafana:13.3.2` | `3001` (container `3000`) | Searches and displays traces, metrics and logs. Tempo (default), Prometheus and Loki are provisioned as data sources in [`docker/grafana/provisioning/datasources/`](../docker/grafana/provisioning/datasources/). Data on the `grafana_data` volume. |
 
 In Grafana, **Explore → Tempo** with the TraceQL query `{resource.service.name="twiva-tickets-api"}` lists the API's traces:
 
@@ -50,7 +59,7 @@ Clicking a trace ID opens it beside the list. Its 7 spans are the HTTP server sp
 
 ![Trace 60ca2f02… for GET /events/:id (404) opened in Grafana: 7 spans, 12.29 ms](./Grafana-detail.png)
 
-### Traces pipeline
+### Pipelines
 
 ```yaml
 service:
@@ -59,13 +68,43 @@ service:
       receivers: [otlp]
       processors: [batch]
       exporters: [debug, otlp_http/tempo]
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [prometheus]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp_http/loki]
 ```
 
-So a span received on `otlp` passes through `batch` and is sent to both `debug` and Tempo. Only a traces pipeline exists; metrics and logs are not configured.
+So a span received on `otlp` passes through `batch` and is sent to both `debug` and Tempo; metrics are served to Prometheus; log records go to Loki.
+
+### Application logs
+
+```
+Nest Logger ─▶ OtelConsoleLogger ─┬─▶ console (unchanged)
+                                  └─▶ OpenTelemetry logs API ─▶ SDK (OTLP) ─▶ Collector ─▶ Loki
+```
+
+- [`src/logging/otel-console-logger.ts`](../src/logging/otel-console-logger.ts) extends Nest's `ConsoleLogger`. Every message is still printed, and is also emitted once as an OpenTelemetry log record with its severity (`INFO`, `WARN`, `ERROR`, …), the logger context (`nest.context`) and, for errors, the stack trace. `main.ts` passes it to `NestFactory.create`.
+- [`src/logging/log-requests.middleware.ts`](../src/logging/log-requests.middleware.ts) logs one line per finished request, such as `GET /events 200 7ms` (path without query string). 5xx is logged as an error, 4xx as a warning, everything else as info.
+- A record written during a request carries that request's `trace_id` and `span_id`, so each log line can be matched to its trace in Tempo.
+- Loki indexes `service_name` and `service_instance_id`; everything else (level, `nest_context`, `trace_id`, …) is stored as structured metadata. Example queries in **Explore → Loki**:
+
+```logql
+{service_name="twiva-tickets-api"}
+{service_name="twiva-tickets-api"} | detected_level="warn"
+{service_name="twiva-tickets-api"} | nest_context="HTTP" |= " 404 "
+```
+
+![Application logs queried in Grafana Explore using Loki: request lines at INFO and WARN, and Nest start-up messages](./Loki.png)
+
+TypeORM's SQL query logging is printed straight to the console, not through Nest's logger, so it is not sent to Loki (its lines include parameter values).
 
 ### Docker Compose service
 
-The Collector is a second service in the existing `docker-compose.yml`. The `postgres` service and its `postgres_data` volume are unchanged.
+The Collector is one of the services in `docker-compose.yml`, alongside `postgres`, `tempo`, `prometheus`, `loki` and `grafana`. The `postgres` service and its `postgres_data` volume are unchanged.
 
 ```yaml
   otel-collector:
@@ -230,14 +269,15 @@ Grouped by status code and route, with their measurements in a table (the values
 
 ![HTTP request metrics by status code and route, with their measurements](./Prometheus-2.png)
 
+- Loki logs: Nest's log messages and one log line per request are exported over OTLP/HTTP (`OTEL_LOGS_EXPORTER=otlp`) to a Collector logs pipeline, which sends them to Loki (`grafana/loki:3.7.11`, `loki_data` volume). Grafana has Loki as a provisioned data source. Requests with 200, 404 and 400 outcomes were verified in Loki at `info` and `warn` levels, each line carrying the trace ID of its request in Tempo, and Prometheus metrics and Tempo traces kept working. See [Application logs](#application-logs).
+
 ![Collector debug output showing HTTP server spans (GET /events and GET /events/:id) from the NestJS application](./Spans.png)
 
 ### Not done yet
 
-- Loki log aggregation.
 - Grafana dashboards.
 - SLOs and alerting.
 
 ### Next milestone
 
-Add Loki so application logs are collected and can be explored in Grafana alongside traces and metrics.
+Grafana dashboards and alerting: build dashboards for the API from the Prometheus metrics, with links to the related traces and logs, and add alerts on them.

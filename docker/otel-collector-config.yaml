@@ -1,6 +1,6 @@
 # OpenTelemetry Collector configuration for local development.
-# Receives traces and metrics over OTLP/HTTP. Traces go to Tempo (and the
-# container log); metrics are served for Prometheus to scrape.
+# Receives traces, metrics and logs over OTLP/HTTP. Traces go to Tempo (and the
+# container log), metrics are served for Prometheus to scrape, logs go to Loki.
 
 receivers:
   otlp:
@@ -26,6 +26,9 @@ exporters:
   # http://otel-collector:8889/metrics. Not published on the host.
   prometheus:
     endpoint: 0.0.0.0:8889
+  # Sends logs to Loki's native OTLP endpoint (http://loki:3100/otlp/v1/logs).
+  otlp_http/loki:
+    endpoint: http://loki:3100/otlp
 
 service:
   pipelines:
@@ -38,3 +41,7 @@ service:
       receivers: [otlp]
       processors: [batch]
       exporters: [prometheus]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp_http/loki]
