@@ -220,16 +220,24 @@ docker compose run --rm --no-deps otel-collector validate --config=/etc/otelcol/
 - Traces were verified to arrive at the Collector's debug exporter.
 - Tempo trace storage: Grafana Tempo (`grafana/tempo:3.1.1`, monolithic mode, local storage on the `tempo_data` volume) receives traces from the Collector over OTLP/HTTP. A trace can be retrieved by ID from `http://localhost:3200/api/v2/traces/<trace-id>`, with its HTTP and PostgreSQL spans, and it survives a Tempo restart.
 - Grafana trace exploration: Grafana (`grafana/grafana:13.3.2`, on `http://localhost:3001`) connects to Tempo through a provisioned data source. In **Explore → Tempo**, NestJS traces can be searched and opened, showing the HTTP, Express and PostgreSQL spans of each request.
+- Prometheus metrics: the NestJS SDK exports metrics over OTLP/HTTP (`OTEL_METRICS_EXPORTER=otlp`) to a Collector metrics pipeline, whose `prometheus` exporter serves them on `otel-collector:8889`. Prometheus (`prom/prometheus:v3.16.0`, `prometheus_data` volume, `http://localhost:9090`) scrapes it, and Grafana has Prometheus as a provisioned data source. HTTP request metrics (`http_server_request_duration_seconds_*`, by route, method and status) were verified in Prometheus, and traces still reach Tempo.
+
+In Grafana, **Explore → Prometheus** shows the HTTP request metrics, one series per route and status:
+
+![Prometheus metrics visible in Grafana: HTTP request series for GET /events (200) and GET /events/:id (404)](./Prometheus.png)
+
+Grouped by status code and route, with their measurements in a table (the values are `0` because no requests arrived in the query window):
+
+![HTTP request metrics by status code and route, with their measurements](./Prometheus-2.png)
 
 ![Collector debug output showing HTTP server spans (GET /events and GET /events/:id) from the NestJS application](./Spans.png)
 
 ### Not done yet
 
-- Prometheus metrics.
 - Loki log aggregation.
-- Grafana dashboards (they need metrics).
+- Grafana dashboards.
 - SLOs and alerting.
 
 ### Next milestone
 
-Add Prometheus so application metrics can be collected and graphed in Grafana.
+Add Loki so application logs are collected and can be explored in Grafana alongside traces and metrics.
