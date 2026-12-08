@@ -145,6 +145,8 @@ Grafana-managed alert rules, provisioned from [`docker/grafana/provisioning/aler
 
 "API telemetry missing" only shows that the app's metrics stopped arriving (about 5 minutes after the app stops, when the Collector drops stale metrics); it does not probe the API directly.
 
+![The provisioned alert rules in Grafana's Alerting → Alert rules page: API telemetry missing, High 5xx error rate and High p95 latency, all Normal, in the Twiva Tickets folder](./Alert.png)
+
 Verification:
 
 - **High 5xx error rate:** with the threshold temporarily lowered to `> -1` (the API returned no 5xx), the rule went Pending, then Firing 2 minutes later. It returned to Normal once `> 0.05` was restored.
