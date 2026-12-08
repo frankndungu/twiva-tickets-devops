@@ -1,0 +1,129 @@
+# Grafana-managed alert rules for the Twiva Tickets API, loaded at Grafana
+# start-up (restart Grafana after editing). They query the provisioned
+# Prometheus data source and are read-only in the Grafana UI.
+#
+# No contact points are provisioned: alert states are watched in Grafana
+# under Alerting > Alert rules.
+#
+# The app exports metrics every 60 s, so the group is evaluated every minute.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: twiva-tickets-api
+    folder: Twiva Tickets
+    interval: 1m
+    rules:
+      # target_info is exported with every metrics export, with or without
+      # traffic. It disappears ~5 min after the app stops (the Collector drops
+      # stale metrics). It proves telemetry is arriving, not that the API is
+      # reachable.
+      - uid: twiva-api-telemetry-missing
+        title: API telemetry missing
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: count(target_info{job="twiva-tickets-api"}) or vector(0)
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        for: 2m
+        noDataState: Alerting
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: No telemetry from twiva-tickets-api
+          description: Prometheus has no target_info for job="twiva-tickets-api". The app is stopped, or it can't reach the Collector.
+
+      # Share of requests answered with a 5xx, over 5 minutes. Only judged
+      # when there were at least 10 requests; quieter periods return no data,
+      # which counts as OK.
+      - uid: twiva-api-high-5xx-rate
+        title: High 5xx error rate
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: |
+                (
+                  (sum(rate(http_server_request_duration_seconds_count{job="twiva-tickets-api", http_response_status_code=~"5.."}[5m])) or vector(0))
+                  /
+                  sum(rate(http_server_request_duration_seconds_count{job="twiva-tickets-api"}[5m]))
+                )
+                and on () (sum(increase(http_server_request_duration_seconds_count{job="twiva-tickets-api"}[5m])) >= 10)
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.05] }
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: More than 5% of API requests fail with 5xx
+          description: Over the last 5 minutes, more than 5% of requests to twiva-tickets-api returned a 5xx (at least 10 requests).
+          __dashboardUid__: twiva-tickets-api-overview
+          __panelId__: '3'
+
+      # p95 response time over 5 minutes, in milliseconds. 500 ms is a
+      # histogram bucket boundary, where the estimate is most accurate.
+      - uid: twiva-api-high-p95-latency
+        title: High p95 latency
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: |
+                1000 * histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{job="twiva-tickets-api"}[5m])))
+                and on () (sum(increase(http_server_request_duration_seconds_count{job="twiva-tickets-api"}[5m])) >= 10)
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [500] }
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: API p95 latency above 500 ms
+          description: Over the last 5 minutes, the slowest 5% of requests to twiva-tickets-api took longer than 500 ms (at least 10 requests).
+          __dashboardUid__: twiva-tickets-api-overview
+          __panelId__: '4'

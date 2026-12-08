@@ -49,7 +49,7 @@ The application sends all three signals over OTLP/HTTP (`OTEL_METRICS_EXPORTER=o
 | `tempo` | `grafana/tempo:3.1.1` | `3200` | Stores traces on the `tempo_data` volume. Configured in [`docker/tempo-config.yaml`](../docker/tempo-config.yaml). |
 | `prometheus` | `prom/prometheus:v3.16.0` | `9090` | Scrapes the Collector every 15 s and stores metrics on the `prometheus_data` volume. Configured in [`docker/prometheus.yml`](../docker/prometheus.yml). |
 | `loki` | `grafana/loki:3.7.11` | none (internal `3100`) | Stores logs on the `loki_data` volume, as a single process with filesystem storage. Configured in [`docker/loki-config.yaml`](../docker/loki-config.yaml). |
-| `grafana` | `grafana/grafana:13.3.2` | `3001` (container `3000`) | Searches and displays traces, metrics and logs. Tempo (default), Prometheus and Loki are provisioned as data sources in [`docker/grafana/provisioning/datasources/`](../docker/grafana/provisioning/datasources/), and the API dashboard is provisioned from [`docker/grafana/dashboards/`](../docker/grafana/dashboards/) (see [Grafana dashboard](#grafana-dashboard)). Data on the `grafana_data` volume. |
+| `grafana` | `grafana/grafana:13.3.2` | `3001` (container `3000`) | Searches and displays traces, metrics and logs. Tempo (default), Prometheus and Loki are provisioned as data sources in [`docker/grafana/provisioning/datasources/`](../docker/grafana/provisioning/datasources/), and the API dashboard is provisioned from [`docker/grafana/dashboards/`](../docker/grafana/dashboards/) (see [Grafana dashboard](#grafana-dashboard)), and the alert rules from [`docker/grafana/provisioning/alerting/`](../docker/grafana/provisioning/alerting/) (see [Alerting](#alerting)). Data on the `grafana_data` volume. |
 
 In Grafana, **Explore → Tempo** with the TraceQL query `{resource.service.name="twiva-tickets-api"}` lists the API's traces:
 
@@ -132,6 +132,24 @@ Limitations:
 - The pool gauges are snapshots taken at each export, and the pool closes idle connections quickly, so they often read 0 between bursts.
 - Percentiles are estimated from histogram buckets (for example 25, 50 and 75 ms for HTTP), so p95 and p99 are approximate.
 - Requests to unknown paths have no `http_route` and appear with an empty route in the request rate panel.
+
+### Alerting
+
+Grafana-managed alert rules, provisioned from [`docker/grafana/provisioning/alerting/alert-rules.yaml`](../docker/grafana/provisioning/alerting/alert-rules.yaml) into the **Twiva Tickets** folder (group `twiva-tickets-api`, evaluated every minute). Grafana's built-in Alertmanager is used; there is no separate Alertmanager and no contact point, so states are watched in **Alerting → Alert rules**. Restart Grafana after editing the file.
+
+| Rule | Fires when | For | No data |
+|---|---|---|---|
+| API telemetry missing | `count(target_info{job="twiva-tickets-api"}) or vector(0)` < 1 | 2 min | Alerting |
+| High 5xx error rate | 5xx share over 5 min > 5%, with at least 10 requests | 2 min | OK |
+| High p95 latency | p95 over 5 min > 500 ms, with at least 10 requests | 5 min | OK |
+
+"API telemetry missing" only shows that the app's metrics stopped arriving (about 5 minutes after the app stops, when the Collector drops stale metrics); it does not probe the API directly.
+
+Verification:
+
+- **High 5xx error rate:** with the threshold temporarily lowered to `> -1` (the API returned no 5xx), the rule went Pending, then Firing 2 minutes later. It returned to Normal once `> 0.05` was restored.
+- **High p95 latency:** with the threshold temporarily lowered to `> 5 ms` (p95 was about 45 ms), the rule went Pending, then Firing 5 minutes later. It returned to Normal once `> 500` was restored.
+- **API telemetry missing:** after the app was stopped, `target_info` disappeared about 4.5 minutes later. The rule went Pending, and Firing 2 minutes after that (about 7 minutes after the stop). It returned to Normal about 1.5 minutes after the app was restarted.
 
 ### Docker Compose service
 
@@ -303,13 +321,15 @@ Grouped by status code and route, with their measurements in a table (the values
 - Loki logs: Nest's log messages and one log line per request are exported over OTLP/HTTP (`OTEL_LOGS_EXPORTER=otlp`) to a Collector logs pipeline, which sends them to Loki (`grafana/loki:3.7.11`, `loki_data` volume). Grafana has Loki as a provisioned data source. Requests with 200, 404 and 400 outcomes were verified in Loki at `info` and `warn` levels, each line carrying the trace ID of its request in Tempo, and Prometheus metrics and Tempo traces kept working. See [Application logs](#application-logs).
 
 - Grafana dashboard: **Twiva Tickets API Overview** is provisioned from the repository and shows request rate, 4xx and 5xx error rates, HTTP latency (p50, p95, p99), PostgreSQL query duration and connection pool usage from Prometheus. See [Grafana dashboard](#grafana-dashboard).
+- Alerting: three Grafana-managed alert rules (API telemetry missing, High 5xx error rate, High p95 latency) are provisioned from the repository and were each verified to go Pending → Firing → Normal. See [Alerting](#alerting).
 
 ![Collector debug output showing HTTP server spans (GET /events and GET /events/:id) from the NestJS application](./Spans.png)
 
 ### Not done yet
 
-- SLOs and alerting.
+- SLOs.
+- Alert notifications (no contact point is configured yet).
 
 ### Next milestone
 
-Alerting: add Grafana alerts on the dashboard's error rate and latency, then define SLOs for the API.
+SLOs: define availability and latency objectives for the API, then turn the alerts into error-budget burn-rate alerts with a notification channel.
