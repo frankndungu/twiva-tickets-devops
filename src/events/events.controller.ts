@@ -1,6 +1,8 @@
-import { Controller, Get, Param, NotFoundException } from '@nestjs/common';
-import { EventsService } from './events.service.js';
+import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { ParseUlidPipe } from '../common/pipes/parse-ulid.pipe.js';
+import { CreateEventDto } from './dto/create-event.dto.js';
 import { Event } from './entities/event.entity.js';
+import { EventsService } from './events.service.js';
 
 @Controller('events')
 export class EventsController {
@@ -12,13 +14,12 @@ export class EventsController {
   }
 
   @Get(':id')
-  async findOne(@Param('id') id: string): Promise<Event> {
-    const event = await this.eventsService.findOne(id);
+  findOne(@Param('id', ParseUlidPipe) id: string): Promise<Event> {
+    return this.eventsService.findOne(id);
+  }
 
-    if (!event) {
-      throw new NotFoundException(`Event ${id} not found`);
-    }
-
-    return event;
+  @Post()
+  create(@Body() dto: CreateEventDto): Promise<Event> {
+    return this.eventsService.create(dto);
   }
 }
