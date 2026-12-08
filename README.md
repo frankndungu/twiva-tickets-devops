@@ -147,6 +147,12 @@ The provisioned **Twiva Tickets API Overview** dashboard, showing request rate, 
 
 ![The Twiva Tickets API Overview dashboard in Grafana](docs/Dashboard.png)
 
+### Alert rules
+
+The three provisioned alert rules in Grafana under **Alerting → Alert rules**, in the **Twiva Tickets** folder and the `twiva-tickets-api` group, all in the Normal state.
+
+![The three provisioned Grafana alert rules, all Normal](docs/Alert.png)
+
 ### Traces in Tempo
 
 Grafana Explore listing the API's traces, found with the TraceQL query `{resource.service.name="twiva-tickets-api"}`.
