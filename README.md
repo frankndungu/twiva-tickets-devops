@@ -47,15 +47,25 @@ $ npm run start:prod
 ## Run tests
 
 ```bash
-# unit tests
+# unit tests (no database)
 $ npm run test
 
-# e2e tests
+# integration tests (needs Postgres from docker compose)
+$ npm run test:integration
+
+# e2e tests (needs Postgres from docker compose)
 $ npm run test:e2e
 
-# test coverage
+# every level, with the 100% coverage gate
 $ npm run test:cov
 ```
+
+Integration and e2e tests create their own throwaway databases
+(`twiva_tickets_integration_test`, `twiva_tickets_e2e_test`) on the same
+Postgres server, apply the migrations, and drop them afterwards. They never
+touch `POSTGRES_DB`. See [docs/events-api.md](docs/events-api.md) for the API
+contract, the testing strategy and the latest coverage report, and
+[`postman/`](postman/) for the Postman collection.
 
 ## Deployment
 
