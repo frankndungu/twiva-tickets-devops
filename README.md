@@ -27,11 +27,11 @@ A NestJS ticketing API, used as a hands-on lab for observability. The API sends 
 
 The application is the **Twiva Tickets API**, built with NestJS 12, TypeORM and PostgreSQL 17. The database schema covers events, event tiers, ticket orders, tickets, ledger entries and RentGear referrals. So far only the **Events** endpoints are exposed over HTTP:
 
-| Method | Path | Result |
-|---|---|---|
-| `GET` | `/events` | `200` with a list of events |
-| `GET` | `/events/:id` | `200` with the event, `400` if the id is not a ULID, `404` if there is no such event |
-| `POST` | `/events` | `201` with the created event, `400` for an invalid body, `409` for a duplicate `rentgear_referral_id` |
+| Method | Path          | Result                                                                                                |
+| ------ | ------------- | ----------------------------------------------------------------------------------------------------- |
+| `GET`  | `/events`     | `200` with a list of events                                                                           |
+| `GET`  | `/events/:id` | `200` with the event, `400` if the id is not a ULID, `404` if there is no such event                  |
+| `POST` | `/events`     | `201` with the created event, `400` for an invalid body, `409` for a duplicate `rentgear_referral_id` |
 
 The full API contract is in [docs/events-api.md](docs/events-api.md). A Postman collection is in [`postman/`](postman/).
 
@@ -39,7 +39,9 @@ Around the API, Docker Compose runs a local observability stack: an OpenTelemetr
 
 ## Why this project exists
 
-The project is a way to learn observability by building it, one component at a time, on a real API with a real database. Each stage was added, verified end to end and written up before the next one started:
+After the hackathon, we built working applications, but no observability tooling to monitor what was happening under the hood. There was no central place to track application performance, inspect errors, follow requests or understand how the system behaved.
+
+I decided to build this project to address that gap. The goal was to establish an observability stack around the Twiva Tickets API so that its behaviour could be monitored through metrics, logs, traces, dashboards and alerts.
 
 1. A tested Events API on PostgreSQL.
 2. An OpenTelemetry Collector, tested with a span sent by hand.
@@ -87,20 +89,20 @@ flowchart LR
 
 ## Technology stack
 
-| Area | Technology |
-|---|---|
-| API | NestJS 12 (ESM), TypeScript 6, Express |
-| Database | PostgreSQL 17, TypeORM 1 with migrations |
-| Validation | `class-validator`, `class-transformer`, ULID ids |
-| Instrumentation | OpenTelemetry SDK for Node.js: HTTP, Express and `pg` instrumentations |
-| Telemetry pipeline | OpenTelemetry Collector `0.166.0` (core distribution) |
-| Traces | Grafana Tempo `3.1.1` |
-| Metrics | Prometheus `v3.16.0` |
-| Logs | Grafana Loki `3.7.11` |
+| Area                    | Technology                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------- |
+| API                     | NestJS 12 (ESM), TypeScript 6, Express                                                |
+| Database                | PostgreSQL 17, TypeORM 1 with migrations                                              |
+| Validation              | `class-validator`, `class-transformer`, ULID ids                                      |
+| Instrumentation         | OpenTelemetry SDK for Node.js: HTTP, Express and `pg` instrumentations                |
+| Telemetry pipeline      | OpenTelemetry Collector `0.166.0` (core distribution)                                 |
+| Traces                  | Grafana Tempo `3.1.1`                                                                 |
+| Metrics                 | Prometheus `v3.16.0`                                                                  |
+| Logs                    | Grafana Loki `3.7.11`                                                                 |
 | Dashboards and alerting | Grafana `13.3.2`, with data sources, dashboard and alert rules provisioned from files |
-| Tests | Vitest 4, Supertest, V8 coverage |
-| Lint and format | oxlint, Prettier |
-| Local infrastructure | Docker Compose |
+| Tests                   | Vitest 4, Supertest, V8 coverage                                                      |
+| Lint and format         | oxlint, Prettier                                                                      |
+| Local infrastructure    | Docker Compose                                                                        |
 
 ## Features
 
@@ -134,6 +136,7 @@ flowchart LR
   - **High p95 latency**.
 
   Alert states are shown only in Grafana. No notifications are sent yet.
+
 - Every Grafana data source, the dashboard and the alert rules are provisioned from files in this repository.
 
 ## Screenshots
@@ -182,24 +185,24 @@ The Collector's debug output for HTTP server spans sent by the NestJS app.
 
 ## Prerequisites
 
-| Software | Notes |
-|---|---|
-| [Git](https://git-scm.com/) | To clone the repository. |
+| Software                                                 | Notes                                                                                                                                                           |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Git](https://git-scm.com/)                              | To clone the repository.                                                                                                                                        |
 | [Node.js](https://nodejs.org/) 22 LTS or later, with npm | The project was developed on Node.js 24.21 and npm 12.2. The `start:prod` script uses Node's `--env-file-if-exists` flag, so very old Node versions won't work. |
-| [Docker](https://www.docker.com/) with Docker Compose v2 | Docker Desktop on Windows and macOS. Developed on Docker 29.9 with Compose v5.6. |
-| `curl` | To send sample requests. It is included in Windows 10 and later, macOS and most Linux distributions. |
-| [Postman](https://www.postman.com/) (optional) | To use the collection in [`postman/`](postman/). |
+| [Docker](https://www.docker.com/) with Docker Compose v2 | Docker Desktop on Windows and macOS. Developed on Docker 29.9 with Compose v5.6.                                                                                |
+| `curl`                                                   | To send sample requests. It is included in Windows 10 and later, macOS and most Linux distributions.                                                            |
+| [Postman](https://www.postman.com/) (optional)           | To use the collection in [`postman/`](postman/).                                                                                                                |
 
 These host ports must be free:
 
-| Port | Used by |
-|---|---|
-| `3000` | The API (change it with `PORT`). |
-| `3001` | Grafana |
-| `3200` | Tempo |
-| `4318` | OpenTelemetry Collector (OTLP/HTTP) |
+| Port   | Used by                                      |
+| ------ | -------------------------------------------- |
+| `3000` | The API (change it with `PORT`).             |
+| `3001` | Grafana                                      |
+| `3200` | Tempo                                        |
+| `4318` | OpenTelemetry Collector (OTLP/HTTP)          |
 | `5433` | PostgreSQL (change it with `POSTGRES_PORT`). |
-| `9090` | Prometheus |
+| `9090` | Prometheus                                   |
 
 The commands below are written for a Bash shell: Git Bash on Windows, or a terminal on macOS or Linux.
 
@@ -317,14 +320,14 @@ for i in $(seq 1 30); do curl -s -o /dev/null -w "%{http_code}\n" http://localho
 
 ### 8. Check that telemetry arrives
 
-| Signal | Where to look | What you should see |
-|---|---|---|
-| Traces | Grafana → **Explore** → **Tempo**, TraceQL `{resource.service.name="twiva-tickets-api"}` | One trace per request, with HTTP, Express and PostgreSQL spans. |
-| Traces (raw) | `docker compose logs -f otel-collector` | The Collector's debug exporter prints each span. |
-| Metrics | Prometheus at `http://localhost:9090`, query `http_server_request_duration_seconds_count{job="twiva-tickets-api"}` | One series per method, route and status code. |
-| Logs | Grafana → **Explore** → **Loki**, LogQL `{service_name="twiva-tickets-api"}` | One line per request, such as `GET /events 200 7ms`, plus Nest start-up messages. |
-| Dashboard | `http://localhost:3001/d/twiva-tickets-api-overview` | Panels fill in as traffic arrives. |
-| Alerts | Grafana → **Alerting** → **Alert rules** | Three rules in the **Twiva Tickets** folder. All should be Normal once the app has run for a few minutes. |
+| Signal       | Where to look                                                                                                      | What you should see                                                                                       |
+| ------------ | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| Traces       | Grafana → **Explore** → **Tempo**, TraceQL `{resource.service.name="twiva-tickets-api"}`                           | One trace per request, with HTTP, Express and PostgreSQL spans.                                           |
+| Traces (raw) | `docker compose logs -f otel-collector`                                                                            | The Collector's debug exporter prints each span.                                                          |
+| Metrics      | Prometheus at `http://localhost:9090`, query `http_server_request_duration_seconds_count{job="twiva-tickets-api"}` | One series per method, route and status code.                                                             |
+| Logs         | Grafana → **Explore** → **Loki**, LogQL `{service_name="twiva-tickets-api"}`                                       | One line per request, such as `GET /events 200 7ms`, plus Nest start-up messages.                         |
+| Dashboard    | `http://localhost:3001/d/twiva-tickets-api-overview`                                                               | Panels fill in as traffic arrives.                                                                        |
+| Alerts       | Grafana → **Alerting** → **Alert rules**                                                                           | Three rules in the **Twiva Tickets** folder. All should be Normal once the app has run for a few minutes. |
 
 The app exports metrics every 60 seconds, so new traffic can take up to a minute to show up in Prometheus and on the dashboard.
 
@@ -332,39 +335,39 @@ The app exports metrics every 60 seconds, so new traffic can take up to a minute
 
 `.env.example` lists the variables to set. The app and the Docker Compose file both read `.env`.
 
-| Variable | Example value | Used by | Purpose |
-|---|---|---|---|
-| `POSTGRES_DB` | `twiva_tickets` | Compose, app, migrations | Development database name. |
-| `POSTGRES_USER` | `twiva_user` | Compose, app, migrations, tests | Database user. |
-| `POSTGRES_PASSWORD` | `change_me` | Compose, app, migrations, tests | Database password. **Change it.** |
-| `POSTGRES_PORT` | `5433` | Compose, app, migrations, tests | Host port for Postgres. The container listens on 5432 inside Docker. |
-| `OTEL_SERVICE_NAME` | `twiva-tickets-api` | OpenTelemetry SDK | Service name on every trace, metric and log. The Grafana queries, dashboard and alert rules filter on `twiva-tickets-api`, so keep this value. |
-| `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf` | OpenTelemetry SDK | The Collector only accepts OTLP over HTTP. |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` | OpenTelemetry SDK | The Collector's OTLP/HTTP endpoint. |
-| `OTEL_METRICS_EXPORTER` | `otlp` | OpenTelemetry SDK | Sends metrics to the Collector. |
-| `OTEL_LOGS_EXPORTER` | `otlp` | OpenTelemetry SDK | Sends logs to the Collector. |
+| Variable                      | Example value           | Used by                         | Purpose                                                                                                                                        |
+| ----------------------------- | ----------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POSTGRES_DB`                 | `twiva_tickets`         | Compose, app, migrations        | Development database name.                                                                                                                     |
+| `POSTGRES_USER`               | `twiva_user`            | Compose, app, migrations, tests | Database user.                                                                                                                                 |
+| `POSTGRES_PASSWORD`           | `change_me`             | Compose, app, migrations, tests | Database password. **Change it.**                                                                                                              |
+| `POSTGRES_PORT`               | `5433`                  | Compose, app, migrations, tests | Host port for Postgres. The container listens on 5432 inside Docker.                                                                           |
+| `OTEL_SERVICE_NAME`           | `twiva-tickets-api`     | OpenTelemetry SDK               | Service name on every trace, metric and log. The Grafana queries, dashboard and alert rules filter on `twiva-tickets-api`, so keep this value. |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf`         | OpenTelemetry SDK               | The Collector only accepts OTLP over HTTP.                                                                                                     |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` | OpenTelemetry SDK               | The Collector's OTLP/HTTP endpoint.                                                                                                            |
+| `OTEL_METRICS_EXPORTER`       | `otlp`                  | OpenTelemetry SDK               | Sends metrics to the Collector.                                                                                                                |
+| `OTEL_LOGS_EXPORTER`          | `otlp`                  | OpenTelemetry SDK               | Sends logs to the Collector.                                                                                                                   |
 
 These optional variables are read by the code but are not in `.env.example`:
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `PORT` | `3000` | HTTP port for the API. |
-| `POSTGRES_HOST` | `localhost` | Database host for the app, the migrations and the tests. |
-| `NODE_ENV` | unset | When set to `development`, TypeORM prints its SQL queries to the console. |
+| Variable        | Default     | Purpose                                                                   |
+| --------------- | ----------- | ------------------------------------------------------------------------- |
+| `PORT`          | `3000`      | HTTP port for the API.                                                    |
+| `POSTGRES_HOST` | `localhost` | Database host for the app, the migrations and the tests.                  |
+| `NODE_ENV`      | unset       | When set to `development`, TypeORM prints its SQL queries to the console. |
 
 The `OTEL_*` variables are read by the OpenTelemetry preload, which runs before Nest loads its configuration. That is why the start scripts pass `.env` to Node directly.
 
 ## Observability tools
 
-| Tool | URL | Notes |
-|---|---|---|
-| Grafana | http://localhost:3001 | On first start the login is `admin` / `admin`, and Grafana asks you to choose a new password. The Tempo, Prometheus and Loki data sources are already configured. |
-| API dashboard | http://localhost:3001/d/twiva-tickets-api-overview | **Dashboards** → **Twiva Tickets** → **Twiva Tickets API Overview**. |
-| Alert rules | http://localhost:3001/alerting/list | Folder **Twiva Tickets**, group `twiva-tickets-api`. |
-| Prometheus | http://localhost:9090 | Query metrics directly. **Status** → **Target health** shows the Collector scrape. |
-| Tempo API | http://localhost:3200 | For example `http://localhost:3200/api/v2/traces/<trace-id>`. Use Grafana to search traces. |
-| OpenTelemetry Collector | http://localhost:4318 | OTLP/HTTP receiver: `/v1/traces`, `/v1/metrics`, `/v1/logs`. |
-| Loki | no host port | Query it through Grafana → **Explore** → **Loki**. |
+| Tool                    | URL                                                | Notes                                                                                                                                                             |
+| ----------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Grafana                 | http://localhost:3001                              | On first start the login is `admin` / `admin`, and Grafana asks you to choose a new password. The Tempo, Prometheus and Loki data sources are already configured. |
+| API dashboard           | http://localhost:3001/d/twiva-tickets-api-overview | **Dashboards** → **Twiva Tickets** → **Twiva Tickets API Overview**.                                                                                              |
+| Alert rules             | http://localhost:3001/alerting/list                | Folder **Twiva Tickets**, group `twiva-tickets-api`.                                                                                                              |
+| Prometheus              | http://localhost:9090                              | Query metrics directly. **Status** → **Target health** shows the Collector scrape.                                                                                |
+| Tempo API               | http://localhost:3200                              | For example `http://localhost:3200/api/v2/traces/<trace-id>`. Use Grafana to search traces.                                                                       |
+| OpenTelemetry Collector | http://localhost:4318                              | OTLP/HTTP receiver: `/v1/traces`, `/v1/metrics`, `/v1/logs`.                                                                                                      |
+| Loki                    | no host port                                       | Query it through Grafana → **Explore** → **Loki**.                                                                                                                |
 
 The dashboard and alert rules are provisioned and can't be saved from the Grafana UI. Change the files under [`docker/grafana/`](docker/grafana/) instead, then run `docker compose restart grafana`.
 
