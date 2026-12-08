@@ -3,6 +3,12 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { EventsModule } from './events/events.module.js';
+import { EventTiersModule } from './event-tiers/event-tiers.module.js';
+import { TicketOrdersModule } from './ticket-orders/ticket-orders.module.js';
+import { TicketsModule } from './tickets/tickets.module.js';
+import { LedgerEntriesModule } from './ledger-entries/ledger-entries.module.js';
+import { RentgearReferralsModule } from './rentgear-referrals/rentgear-referrals.module.js';
 
 @Module({
   imports: [
@@ -26,6 +32,12 @@ import { AppService } from './app.service.js';
         logging: configService.get<string>('NODE_ENV') === 'development',
       }),
     }),
+    EventsModule,
+    EventTiersModule,
+    TicketOrdersModule,
+    TicketsModule,
+    LedgerEntriesModule,
+    RentgearReferralsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
