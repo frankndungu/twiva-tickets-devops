@@ -55,7 +55,24 @@ services:
       # Host 3001: the NestJS API already uses 3000.
       - '3001:3000'
 
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    container_name: twiva-prometheus
+    restart: unless-stopped
+
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+
+    volumes:
+      - ./docker/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+
+    ports:
+      - '9090:9090'
+
 volumes:
   postgres_data:
   tempo_data:
   grafana_data:
+  prometheus_data:

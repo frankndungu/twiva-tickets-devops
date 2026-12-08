@@ -1,0 +1,11 @@
+# Grafana data source for Prometheus, loaded at Grafana start-up.
+# Grafana reaches Prometheus by its Compose service name.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    uid: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    editable: false

@@ -1,5 +1,6 @@
 # OpenTelemetry Collector configuration for local development.
-# Stage 1: receive traces over OTLP/HTTP and print them to the container log.
+# Receives traces and metrics over OTLP/HTTP. Traces go to Tempo (and the
+# container log); metrics are served for Prometheus to scrape.
 
 receivers:
   otlp:
@@ -21,6 +22,10 @@ exporters:
   # Forwards traces to Tempo over OTLP/HTTP on the Compose network.
   otlp_http/tempo:
     endpoint: http://tempo:4318
+  # Serves the received metrics for Prometheus to scrape at
+  # http://otel-collector:8889/metrics. Not published on the host.
+  prometheus:
+    endpoint: 0.0.0.0:8889
 
 service:
   pipelines:
@@ -29,3 +34,7 @@ service:
       processors: [batch]
       # debug is kept for now to compare what arrives with what Tempo stores.
       exporters: [debug, otlp_http/tempo]
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [prometheus]
