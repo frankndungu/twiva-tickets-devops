@@ -71,8 +71,22 @@ services:
     ports:
       - '9090:9090'
 
+  loki:
+    image: grafana/loki:3.7.11
+    container_name: twiva-loki
+    restart: unless-stopped
+
+    command: ['-config.file=/etc/loki/config.yaml']
+
+    volumes:
+      - ./docker/loki-config.yaml:/etc/loki/config.yaml:ro
+      - loki_data:/loki
+    # No host port: the Collector and Grafana reach Loki at http://loki:3100
+    # on the Compose network, and host port 3100 is free for other local use.
+
 volumes:
   postgres_data:
   tempo_data:
   grafana_data:
   prometheus_data:
+  loki_data:
