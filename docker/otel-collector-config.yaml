@@ -1,0 +1,27 @@
+# OpenTelemetry Collector configuration for local development.
+# Stage 1: receive traces over OTLP/HTTP and print them to the container log.
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        # Listen on all interfaces inside the container so the published
+        # host port (4318) can reach it. Recent Collector versions default
+        # to localhost, which would be unreachable from outside the container.
+        endpoint: 0.0.0.0:4318
+
+processors:
+  # Groups spans into batches before export: fewer, larger writes.
+  batch:
+
+exporters:
+  # Writes every received span to stdout (`docker compose logs otel-collector`).
+  debug:
+    verbosity: detailed
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug]
