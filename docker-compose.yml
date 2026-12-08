@@ -15,5 +15,18 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
+  otel-collector:
+    image: otel/opentelemetry-collector:0.166.0
+    container_name: twiva-otel-collector
+    restart: unless-stopped
+
+    command: ['--config=/etc/otelcol/config.yaml']
+
+    volumes:
+      - ./docker/otel-collector-config.yaml:/etc/otelcol/config.yaml:ro
+
+    ports:
+      - '4318:4318'
+
 volumes:
   postgres_data:
