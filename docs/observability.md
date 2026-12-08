@@ -9,8 +9,8 @@ This document records the steps so far: an OpenTelemetry Collector running in Do
 ## 2. Current architecture
 
 ```
-NestJS application  ──── traces ────▶  OpenTelemetry Collector  ──┬──▶  Tempo (trace storage)
-(OpenTelemetry SDK,                    OTLP/HTTP :4318              │     API on :3200
+NestJS application  ──── traces ────▶  OpenTelemetry Collector  ──┬──▶  Tempo (trace storage)  ◀── queries ──  Grafana
+(OpenTelemetry SDK,                    OTLP/HTTP :4318              │     API on :3200                         UI on :3001
  loaded with --import)                                              └──▶  Debug exporter
                                                                           (container stdout)
 ```
@@ -34,6 +34,21 @@ The application sends traces only. Its metrics and logs exporters are disabled (
 | `batch` | processor | defaults | Groups spans into batches before export. |
 | `debug` | exporter | `verbosity: detailed` | Prints every span, with its resource attributes, to the container log. Kept for now to compare with what Tempo stores. |
 | `otlp_http/tempo` | exporter | `endpoint: http://tempo:4318` | Forwards traces to Tempo, the trace storage backend (`grafana/tempo:3.1.1`, data on the `tempo_data` volume, API on `localhost:3200`). |
+
+### Trace backends
+
+| Service | Image | Port | Role |
+|---|---|---|---|
+| `tempo` | `grafana/tempo:3.1.1` | `3200` | Stores traces on the `tempo_data` volume. Configured in [`docker/tempo-config.yaml`](../docker/tempo-config.yaml). |
+| `grafana` | `grafana/grafana:13.3.2` | `3001` (container `3000`) | Searches and displays traces. Tempo is provisioned as its default data source (`http://tempo:3200`) in [`docker/grafana/provisioning/datasources/tempo.yaml`](../docker/grafana/provisioning/datasources/tempo.yaml). Data on the `grafana_data` volume. |
+
+In Grafana, **Explore → Tempo** with the TraceQL query `{resource.service.name="twiva-tickets-api"}` lists the API's traces:
+
+![Grafana Explore listing traces from the NestJS API (twiva-tickets-api)](./Grafana.png)
+
+Clicking a trace ID opens it beside the list. Its 7 spans are the HTTP server span, four Express spans and two PostgreSQL spans:
+
+![Trace 60ca2f02… for GET /events/:id (404) opened in Grafana: 7 spans, 12.29 ms](./Grafana-detail.png)
 
 ### Traces pipeline
 
@@ -204,16 +219,17 @@ docker compose run --rm --no-deps otel-collector validate --config=/etc/otelcol/
 - HTTP and PostgreSQL spans were verified to share the same trace ID.
 - Traces were verified to arrive at the Collector's debug exporter.
 - Tempo trace storage: Grafana Tempo (`grafana/tempo:3.1.1`, monolithic mode, local storage on the `tempo_data` volume) receives traces from the Collector over OTLP/HTTP. A trace can be retrieved by ID from `http://localhost:3200/api/v2/traces/<trace-id>`, with its HTTP and PostgreSQL spans, and it survives a Tempo restart.
+- Grafana trace exploration: Grafana (`grafana/grafana:13.3.2`, on `http://localhost:3001`) connects to Tempo through a provisioned data source. In **Explore → Tempo**, NestJS traces can be searched and opened, showing the HTTP, Express and PostgreSQL spans of each request.
 
 ![Collector debug output showing HTTP server spans (GET /events and GET /events/:id) from the NestJS application](./Spans.png)
 
 ### Not done yet
 
-- Grafana dashboards and visualization.
 - Prometheus metrics.
 - Loki log aggregation.
+- Grafana dashboards (they need metrics).
 - SLOs and alerting.
 
 ### Next milestone
 
-Add Grafana with Tempo as a data source, so stored traces can be searched and viewed.
+Add Prometheus so application metrics can be collected and graphed in Grafana.

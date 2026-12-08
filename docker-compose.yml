@@ -42,6 +42,20 @@ services:
     ports:
       - '3200:3200'
 
+  grafana:
+    image: grafana/grafana:13.3.2
+    container_name: twiva-grafana
+    restart: unless-stopped
+
+    volumes:
+      - ./docker/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - grafana_data:/var/lib/grafana
+
+    ports:
+      # Host 3001: the NestJS API already uses 3000.
+      - '3001:3000'
+
 volumes:
   postgres_data:
   tempo_data:
+  grafana_data:
