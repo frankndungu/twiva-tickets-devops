@@ -2,8 +2,6 @@
 
 A NestJS ticketing API, used as a hands-on lab for observability. The API sends its traces, metrics and logs through OpenTelemetry to Tempo, Prometheus and Loki. Grafana shows them on a provisioned dashboard and evaluates alert rules. Everything runs locally with Docker Compose.
 
-> **Status:** learning project, built in stages. It runs on a developer machine and is **not production-ready**. See [Current status](#current-status) for what is finished and what is planned.
-
 ## Contents
 
 - [Overview](#overview)
@@ -19,8 +17,6 @@ A NestJS ticketing API, used as a hands-on lab for observability. The API sends 
 - [Testing and verification](#testing-and-verification)
 - [Stopping the services](#stopping-the-services)
 - [Project structure](#project-structure)
-- [Current status](#current-status)
-- [Learning roadmap](#learning-roadmap)
 - [Further documentation](#further-documentation)
 
 ## Overview
@@ -35,13 +31,11 @@ The application is the **Twiva Tickets API**, built with NestJS 12, TypeORM and 
 
 The full API contract is in [docs/events-api.md](docs/events-api.md). A Postman collection is in [`postman/`](postman/).
 
-Around the API, Docker Compose runs a local observability stack: an OpenTelemetry Collector, Tempo for traces, Prometheus for metrics, Loki for logs, and Grafana to explore all three.
-
 ## Why this project exists
 
 After the hackathon, we built working applications, but no observability tooling to monitor what was happening under the hood. There was no central place to track application performance, inspect errors, follow requests or understand how the system behaved.
 
-I decided to build this project to address that gap. The goal was to establish an observability stack around the Twiva Tickets API so that its behaviour could be monitored through metrics, logs, traces, dashboards and alerts.
+I decided to build this project to address that gap. The goal was to establish an observability stack around the Twiva Tickets API so that its behaviour could be monitored through metrics, logs, traces, dashboards and alerts. It was built in stages, each one verified before the next:
 
 1. A tested Events API on PostgreSQL.
 2. An OpenTelemetry Collector, tested with a span sent by hand.
@@ -89,20 +83,20 @@ flowchart LR
 
 ## Technology stack
 
-| Area                    | Technology                                                                            |
-| ----------------------- | ------------------------------------------------------------------------------------- |
-| API                     | NestJS 12 (ESM), TypeScript 6, Express                                                |
-| Database                | PostgreSQL 17, TypeORM 1 with migrations                                              |
-| Validation              | `class-validator`, `class-transformer`, ULID ids                                      |
-| Instrumentation         | OpenTelemetry SDK for Node.js: HTTP, Express and `pg` instrumentations                |
-| Telemetry pipeline      | OpenTelemetry Collector `0.166.0` (core distribution)                                 |
-| Traces                  | Grafana Tempo `3.1.1`                                                                 |
-| Metrics                 | Prometheus `v3.16.0`                                                                  |
-| Logs                    | Grafana Loki `3.7.11`                                                                 |
-| Dashboards and alerting | Grafana `13.3.2`, with data sources, dashboard and alert rules provisioned from files |
-| Tests                   | Vitest 4, Supertest, V8 coverage                                                      |
-| Lint and format         | oxlint, Prettier                                                                      |
-| Local infrastructure    | Docker Compose                                                                        |
+| Area                    | Technology                                                             |
+| ----------------------- | ---------------------------------------------------------------------- |
+| API                     | NestJS 12 (ESM), TypeScript 6, Express                                 |
+| Database                | PostgreSQL 17, TypeORM 1 with migrations                               |
+| Validation              | `class-validator`, `class-transformer`, ULID ids                       |
+| Instrumentation         | OpenTelemetry SDK for Node.js: HTTP, Express and `pg` instrumentations |
+| Telemetry pipeline      | OpenTelemetry Collector `0.166.0` (core distribution)                  |
+| Traces                  | Grafana Tempo `3.1.1`                                                  |
+| Metrics                 | Prometheus `v3.16.0`                                                   |
+| Logs                    | Grafana Loki `3.7.11`                                                  |
+| Dashboards and alerting | Grafana `13.3.2`                                                       |
+| Tests                   | Vitest 4, Supertest, V8 coverage                                       |
+| Lint and format         | oxlint, Prettier                                                       |
+| Local infrastructure    | Docker Compose                                                         |
 
 ## Features
 
@@ -191,13 +185,13 @@ The Collector's debug output for HTTP server spans sent by the NestJS app.
 
 ## Prerequisites
 
-| Software                                                 | Notes                                                                                                                                                           |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Git](https://git-scm.com/)                              | To clone the repository.                                                                                                                                        |
-| [Node.js](https://nodejs.org/) 22 LTS or later, with npm | The project was developed on Node.js 24.21 and npm 12.2. The `start:prod` script uses Node's `--env-file-if-exists` flag, so very old Node versions won't work. |
-| [Docker](https://www.docker.com/) with Docker Compose v2 | Docker Desktop on Windows and macOS. Developed on Docker 29.9 with Compose v5.6.                                                                                |
-| `curl`                                                   | To send sample requests. It is included in Windows 10 and later, macOS and most Linux distributions.                                                            |
-| [Postman](https://www.postman.com/) (optional)           | To use the collection in [`postman/`](postman/).                                                                                                                |
+| Software                                                 | Notes                                                                                                              |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| [Git](https://git-scm.com/)                              | To clone the repository.                                                                                           |
+| [Node.js](https://nodejs.org/) 24, with npm              | Developed on Node.js 24.21 and npm 12.2. Some dependencies need at least Node.js 24.15, or 22.22.3 on the 22 line. |
+| [Docker](https://www.docker.com/) with Docker Compose v2 | Docker Desktop on Windows and macOS. Developed on Docker 29.9 with Compose v5.6.                                   |
+| `curl`                                                   | To send sample requests. It is included in Windows 10 and later, macOS and most Linux distributions.               |
+| [Postman](https://www.postman.com/) (optional)           | To use the collection in [`postman/`](postman/).                                                                   |
 
 These host ports must be free:
 
@@ -458,43 +452,6 @@ Both commands print nothing and exit 0 when the configuration is valid.
 ├── vitest.config.ts                  # Unit, integration and e2e test projects
 └── .env.example                      # Template for .env
 ```
-
-## Current status
-
-### Completed
-
-- [x] Events API with validation, migrations and unit, integration and e2e tests at 100% coverage
-- [x] OpenTelemetry Collector in Docker Compose
-- [x] OpenTelemetry SDK instrumentation of the NestJS app (HTTP, Express, PostgreSQL)
-- [x] Traces stored in Tempo and explored in Grafana
-- [x] Metrics in Prometheus
-- [x] Logs in Loki, carrying their trace IDs
-- [x] Provisioned Grafana dashboard
-- [x] Provisioned Grafana alert rules, each tested from Pending to Firing and back to Normal
-
-### Not done yet
-
-- [ ] SLOs (service level objectives)
-- [ ] Alert notifications: no contact point is configured, so alerts are only visible in Grafana
-- [ ] HTTP endpoints for tickets, ticket orders and the other entities
-
-### Known limitations
-
-- The API runs on the host, not in a container.
-- Grafana uses its default local login, with no extra security settings.
-- **API telemetry missing** fires when the app's metrics stop arriving, about 7 minutes after the app stops. It does not probe the API directly.
-- The OpenTelemetry SDK is not yet shut down cleanly when the process receives a stop signal.
-
-## Learning roadmap
-
-**Next milestone: SLOs.** Define availability and latency objectives for the API. Then replace the threshold alerts with error-budget burn-rate alerts, and send them to a notification channel.
-
-Possible later topics. These are not started or committed to:
-
-- A clean OpenTelemetry SDK shutdown when the process stops.
-- A direct availability check of the API, instead of relying on telemetry.
-- Running the API itself in a container.
-- A CI pipeline that runs the tests and validates the configuration.
 
 ## Further documentation
 
